@@ -1,0 +1,74 @@
+name: 构建 CarMix 无签名 IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 40
+    env:
+      TDS_BUNDLE_IDENTIFIER: com.hanlinzhou.SameDeviceCarPlayPoC
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 还原 MFi 身份资源
+        env:
+          MFI_IDENTITY_B64: ${{ secrets.MFI_IDENTITY_B64 }}
+        run: |
+          mkdir -p App/BundledIdentity
+          if [ -n "$MFI_IDENTITY_B64" ]; then
+            echo "$MFI_IDENTITY_B64" | base64 --decode > /tmp/identity.tgz
+            tar -xzf /tmp/identity.tgz -C App/BundledIdentity
+            ls -l App/BundledIdentity
+          else
+            echo "未配置 MFI_IDENTITY_B64，本次产出不含本机 CarPlay 身份"
+          fi
+
+      - name: 生成 Xcode 工程
+        run: |
+          rm -rf TDSCarKit.xcodeproj
+          python3 Tools/generate_project.py
+          grep -c "CarLifeWiredProbe" TDSCarKit.xcodeproj/project.pbxproj
+
+      - name: 编译未签名 App
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project TDSCarKit.xcodeproj \
+            -scheme TDSCarKit \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            PRODUCT_BUNDLE_IDENTIFIER=com.hanlinzhou.SameDeviceCarPlayPoC \
+            | xcbeautify || xcodebuild \
+            -project TDSCarKit.xcodeproj \
+            -scheme TDSCarKit \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            PRODUCT_BUNDLE_IDENTIFIER=com.hanlinzhou.SameDeviceCarPlayPoC
+
+      - name: 打包 IPA
+        run: |
+          ls build/Build/Products/Release-iphoneos/
+          mkdir -p out/Payload
+          cp -R build/Build/Products/Release-iphoneos/TDSCarKit.app out/Payload/
+          cp App/BundledIdentity/* out/Payload/TDSCarKit.app/ 2>/dev/null || true
+          cd out
+          zip -qry CarMix-Honda-unsigned.ipa Payload
+          ls -lh CarMix-Honda-unsigned.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CarMix-Honda-unsigned
+          path: out/CarMix-Honda-unsigned.ipa
+          retention-days: 30

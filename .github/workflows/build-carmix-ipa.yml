@@ -35,27 +35,18 @@ jobs:
 
       - name: 编译未签名 App
         run: |
-          set -o pipefail
           xcodebuild \
             -project TDSCarKit.xcodeproj \
             -scheme TDSCarKit \
             -configuration Release \
             -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
             -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
             PRODUCT_BUNDLE_IDENTIFIER=com.hanlinzhou.SameDeviceCarPlayPoC \
-            | xcbeautify || xcodebuild \
-            -project TDSCarKit.xcodeproj \
-            -scheme TDSCarKit \
-            -configuration Release \
-            -sdk iphoneos \
-            -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY="" \
-            PRODUCT_BUNDLE_IDENTIFIER=com.hanlinzhou.SameDeviceCarPlayPoC
+            OTHER_LDFLAGS='$(inherited) -framework ExternalAccessory'
 
       - name: 打包 IPA
         run: |
